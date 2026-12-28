@@ -1,5 +1,6 @@
 Project title 	- Smart Attendance and Offline Synchronization System
 Student name 	- W.D.N.P. Warnakula
 Student ID 	- 2024/MCS/107 
-GitHub repository link 	- 
-Unlisted YouTube project demonstration video link - 
+GitHub repository link 	- https://github.com/nethmiwwork-oss/MobileComputing26_24441074/
+Unlisted YouTube project demonstration video link - https://youtu.be/geTgy0VSvCY
+

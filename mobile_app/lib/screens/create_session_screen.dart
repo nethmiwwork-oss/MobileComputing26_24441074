@@ -106,7 +106,7 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
                 controller: _subject,
                 decoration: const InputDecoration(
                   labelText: 'Subject',
-                  hintText: 'Mobile Computing, Lecture 5',
+                  hintText: 'Mobile Computing, Lecture 1',
                 ),
                 maxLength: 100,
                 textCapitalization: TextCapitalization.sentences,
