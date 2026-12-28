@@ -1,9 +1,0 @@
-.dart_tool/
-.flutter-plugins*
-.idea/
-*.iml
-build/
-node_modules/
-analysis/output/
-analysis/results.csv
-__pycache__/
