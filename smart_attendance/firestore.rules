@@ -1,0 +1,122 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isLecturer() {
+      return signedIn() && userDoc(request.auth.uid).role == 'lecturer';
+    }
+
+    // The fields every attendance record must have, for the logged-in student.
+    function isOwnRecord(id, data) {
+      return data.keys().hasOnly(recordFields())
+        && data.keys().hasAll(recordFields())
+        && data.student_id == request.auth.uid
+        && data.session_id is string
+        && data.attendance_id == id
+        && id == data.session_id + '_' + request.auth.uid
+        && data.marked_time is timestamp
+        && data.uploaded_time == request.time;
+    }
+
+    function recordFields() {
+      return ['attendance_id', 'student_id', 'session_id', 'lecturer_id',
+              'subject', 'session_date', 'expiry_time', 'marked_time',
+              'uploaded_time'];
+    }
+
+    // The record must agree with the session the lecturer created. Uploading
+    // late is fine, but the scan itself must be inside the session's time.
+    function matchesSession(data) {
+      let session = get(/databases/$(database)/documents/attendance_sessions/$(data.session_id)).data;
+      return data.lecturer_id == session.lecturer_id
+        && data.subject == session.subject
+        && data.session_date == session.session_date
+        && data.expiry_time == session.expiry_time
+        && data.marked_time >= session.session_date - duration.value(5, 'm')
+        && data.marked_time <= session.expiry_time
+        && data.marked_time <= request.time + duration.value(5, 'm');
+    }
+
+    // A repeated upload of the same record may only refresh the upload time.
+    function isRepeatedUpload() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['uploaded_time']);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isLecturer());
+
+      // Everybody registers as a student. Only an administrator can change the
+      // role, in the Firebase console.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['user_id', 'name', 'email', 'role'])
+        && request.resource.data.user_id == uid
+        && request.resource.data.role == 'student'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100;
+    }
+
+    match /attendance_sessions/{sessionId} {
+      allow read: if signedIn() && resource.data.lecturer_id == request.auth.uid;
+
+      allow create: if isLecturer()
+        && request.resource.data.keys().hasOnly(['session_id', 'subject', 'lecturer_id', 'session_date', 'expiry_time'])
+        && request.resource.data.session_id == sessionId
+        && request.resource.data.lecturer_id == request.auth.uid
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() > 0
+        && request.resource.data.subject.size() <= 100
+        && request.resource.data.session_date is timestamp
+        && request.resource.data.expiry_time is timestamp
+        && request.resource.data.expiry_time > request.resource.data.session_date;
+    }
+
+    match /attendance_records/{recordId} {
+      // Lets the app ask "is my record already here?" when it is not.
+      allow get: if signedIn() && resource == null
+        && recordId.matches('.*_' + request.auth.uid);
+
+      allow read: if signedIn()
+        && (resource.data.student_id == request.auth.uid
+          || resource.data.lecturer_id == request.auth.uid);
+
+      allow create: if signedIn()
+        && isOwnRecord(recordId, request.resource.data)
+        && matchesSession(request.resource.data);
+
+      allow update: if signedIn()
+        && isOwnRecord(recordId, request.resource.data)
+        && isRepeatedUpload();
+    }
+
+    // Records made by the Experiments screen. The user lookup costs the same as
+    // the session lookup above, so the measured times stay comparable.
+    match /benchmark_records/{recordId} {
+      allow get: if signedIn() && resource == null
+        && recordId.matches('.*_' + request.auth.uid);
+
+      allow read, delete: if signedIn()
+        && resource.data.student_id == request.auth.uid;
+
+      allow create: if signedIn()
+        && isOwnRecord(recordId, request.resource.data)
+        && userDoc(request.auth.uid).user_id == request.auth.uid;
+
+      allow update: if signedIn()
+        && isOwnRecord(recordId, request.resource.data)
+        && isRepeatedUpload();
+    }
+  }
+}
